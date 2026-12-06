@@ -21,7 +21,6 @@
 \definecolor{accentlight}{HTML}{E3F1F8}
 \definecolor{warn}{HTML}{B54708}
 \definecolor{muted}{HTML}{6B7785}
-\definecolor{okgreen}{HTML}{1E7B4F}
 
 \setbeamercolor{normal text}{fg=ink}
 \setbeamercolor{structure}{fg=accent}
@@ -317,29 +316,6 @@
     MLP не се обучава стабилно & Числена проверка на градиентите, softmax регресията остава основен модел \\
     \bottomrule
   \end{tabular}
-\end{frame}
-
-\begin{frame}{План във времето}
-  \centering
-  \begin{tikzpicture}[x=1.3cm,y=0.62cm]
-    \foreach \i/\lab in {0/21.12,1/28.12,2/04.01,3/11.01,4/18.01,5/изпит} {
-      \draw[muted!50] (\i,0.4) -- (\i,-5.4);
-      \node[font=\scriptsize,color=muted] at (\i,0.8) {\lab};
-    }
-    \foreach \y/\a/\b/\lab/\c in {
-      0/0/1/{Колектор + генератор}/accent,
-      -1/0.7/2/{Събиране на данни}/accent,
-      -2/1.5/2.6/{Признаци + baseline-и}/accent,
-      -3/2/3.6/{kNN, NB, Softmax, MLP}/warn,
-      -4/3.3/4.6/{Експерименти RQ1--RQ6}/warn,
-      -5/4.2/5/{Документация + демо}/okgreen} {
-      \fill[\c!80,rounded corners=2pt] (\a,\y-0.32) rectangle (\b,\y+0.32);
-      \node[anchor=east,font=\small] at (-0.15,\y) {\lab};
-    }
-  \end{tikzpicture}
-  \vspace{0.6em}
-
-  {\small Документация по шаблона на курса, код в Moodle, защита с демо на изпита}
 \end{frame}
 
 \begin{frame}{Обобщение}
