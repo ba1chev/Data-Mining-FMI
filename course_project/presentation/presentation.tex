@@ -1,0 +1,408 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{bulgarian}
+\setotherlanguage{english}
+\setmainfont{PT Sans}
+\setsansfont{PT Sans}
+\setmonofont[Scale=0.92]{PT Mono}
+\newfontfamily\cyrillicfont{PT Sans}
+\newfontfamily\cyrillicfontsf{PT Sans}
+\newfontfamily\cyrillicfonttt[Scale=0.92]{PT Mono}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc}
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{accent}{HTML}{0B6E99}
+\definecolor{accentlight}{HTML}{E3F1F8}
+\definecolor{warn}{HTML}{B54708}
+\definecolor{muted}{HTML}{6B7785}
+\definecolor{okgreen}{HTML}{1E7B4F}
+
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{frametitle}{fg=accent}
+\setbeamercolor{title}{fg=accent}
+\setbeamercolor{subtitle}{fg=ink}
+\setbeamercolor{block title}{fg=white,bg=accent}
+\setbeamercolor{block body}{fg=ink,bg=accentlight}
+\setbeamercolor{block title alerted}{fg=white,bg=warn}
+\setbeamercolor{block body alerted}{fg=ink,bg=warn!8}
+\setbeamercolor{alerted text}{fg=warn}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamerfont{title}{size=\huge,series=\bfseries}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}{\color{accent}$\bullet$}
+\setbeamertemplate{itemize subitem}{\color{muted}--}
+\setbeamertemplate{blocks}[rounded]
+\setbeamertemplate{footline}{\leavevmode\hbox to\paperwidth{\hspace{1em}\color{muted}\scriptsize Пръстови отпечатъци на натоварването\hfill\insertframenumber/\inserttotalframenumber\hspace{1em}}\vspace{0.6em}}
+
+\tikzset{
+  box/.style={draw=accent,fill=accentlight,rounded corners=3pt,minimum height=1.05cm,inner xsep=4pt,align=center,font=\footnotesize},
+  hot/.style={box,draw=warn,fill=warn!8},
+  arr/.style={-{Stealth[length=2.2mm]},thick,color=accent}
+}
+
+\title{Пръстови отпечатъци на натоварването}
+\subtitle{Мултиномна класификация на типа работа на процес\\по броячи на операционната система и процесора,\\реализирана от нулата на C++}
+\author[Йоан Байчев]{\texorpdfstring{Йоан Байчев \quad ФН: 0MI0600328}{Йоан Байчев}}
+\institute{Интелигентни системи (Data Mining), ФМИ, СУ „Св. Климент Охридски“\\Преподавател: проф. Иван Койчев}
+\date{Представяне на задание за курсов проект \quad декември 2026}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+\begin{frame}{Мотивация: мониторингът казва „колко“, но не и „какво“}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}
+        \item Класическият мониторинг показва \alert{CPU 100\%}, RAM, диск
+        \item Не казва \textbf{какъв вид работа} върши процесът
+        \item Реални сценарии:
+        \begin{itemize}
+          \item скрит криптомайнинг на сървър или лаптоп
+          \item „шумен съсед“ в споделена машина
+          \item процес с невинно име, който прави нещо друго
+          \item планиране на капацитет по тип натоварване
+        \end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{block}{Идея}
+        Всеки тип работа оставя \textbf{характерен отпечатък} в броячите: инструкции за цикъл, енергия, диск, памет, събуждания.
+      \end{block}
+      \vspace{0.4em}
+      \begin{alertblock}{Въпрос}
+        Може ли по 10 секунди телеметрия да кажем \emph{какво} прави процесът?
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Формулировка на задачата}
+  \begin{itemize}
+    \item \textbf{Вход:} прозорец от $T$ секунди телеметрия на един процес (и неговите деца)
+    \[
+      X \in \mathbb{R}^{S \times m}, \quad S = \text{брой отчитания}, \; m = \text{брой сигнали}
+    \]
+    \item \textbf{Изход:} клас $y \in \{1,\dots,K\}$, $K = 8$, т.е. \alert{мултиномна класификация}
+  \end{itemize}
+  \vspace{0.3em}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \small
+      \begin{enumerate}
+        \item Компилация \quad {\color{muted}(clang, make)}
+        \item Компресия \quad {\color{muted}(gzip, xz, zstd)}
+        \item Хеширане / майнинг \quad {\color{muted}(sha256, scrypt)}
+        \item Видео енкодинг \quad {\color{muted}(ffmpeg)}
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \small
+      \begin{enumerate}
+        \setcounter{enumi}{4}
+        \item База данни \quad {\color{muted}(SQLite, OLTP заявки)}
+        \item Уеб сървър под товар \quad {\color{muted}(nginx + wrk)}
+        \item Обучение на невронна мрежа
+        \item Интерактивен / фонов процес
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+  \vspace{0.4em}
+  \centering\small{\color{muted}Разширение: отказ с отговор „\textbf{непознат}“ при ниска увереност (open-set)}
+\end{frame}
+
+\begin{frame}{Данни: събирам ги сам}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Колектор на C++} \;{\color{muted}\small(macOS, Apple M5)}
+      \begin{itemize}\small
+        \item \texttt{proc\_pid\_rusage(RUSAGE\_INFO\_V6)}, без root права
+        \item 4 отчитания/s, сумира цялото дърво от процеси
+        \item Сигнали (делти за интервал):
+        \begin{itemize}
+          \item CPU user / system, runnable време
+          \item \textbf{инструкции, цикли} $\Rightarrow$ IPC
+          \item дял P-core цикли, \textbf{енергия} (nJ)
+          \item диск четене/запис, page-ins
+          \item физическа памет, събуждания
+        \end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \textbf{Генератор на натоварвания}
+      \begin{itemize}\small
+        \item 8 класа $\times$ 3--5 програми $\times$ различни входове
+        \item $\sim$10 пускания по 2--3 мин, разбъркан ред
+        \item Прозорци 10\,s със стъпка 5\,s $\Rightarrow$ \alert{$\approx$ 10\,000 примера}
+      \end{itemize}
+      \vspace{0.3em}
+      \begin{block}{Предварителна проба (1 s)}
+        \small
+        \begin{tabular}{@{}lr@{}}
+          \texttt{yes > /dev/null} & IPC $= 4.45$ \\
+          FP цикъл със зависимости & IPC $= 0.70$
+        \end{tabular}\\[0.2em]
+        {\footnotesize Броячите работят и ясно различават програмите.}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Кратък обзор: какво е правено}
+  \begin{itemize}
+    \item \textbf{Хардуерни броячи за откриване на зловреден код}\\
+      {\small Demme et al., ISCA 2013: програмите се различават по профила на броячите}
+    \item \textbf{Откриване на скрит майнинг в облака}\\
+      {\small Tahir et al., RAID 2017 (MineGuard): майнингът има стабилен отпечатък}
+    \item \textbf{Методология за мониторинг}\\
+      {\small Gregg, USE method, 2012: utilization / saturation / errors, т.е. \emph{колко}, не \emph{какво}}
+    \item \textbf{Класификация на времеви редове}\\
+      {\small Bagnall et al., 2017: kNN с DTW е труден за побиване baseline}
+  \end{itemize}
+  \vspace{0.4em}
+  \begin{block}{Моят фокус}
+    Обикновени броячи на ниво процес (без root, без специален хардуер), \textbf{многокласова} постановка, кратки прозорци, непознати програми и всичко реализирано от нулата.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Възможни подходи}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Подход & Тип & Вход & Лекция \\
+    \midrule
+    k най-близки съседи (евклидово) & lazy & признаци & Учене по примери \\
+    k най-близки съседи с DTW & lazy & суров ред & Учене по примери \\
+    Наивен Бейсов класификатор (гаусов) & eager & признаци & Бейсово учене \\
+    Мултиномна логистична регресия (softmax) & eager & признаци & Въведение в МО \\
+    Многослоен перцептрон (MLP) & eager & признаци & Невронни мрежи \\
+    \midrule
+    {\color{muted}Дърво на решенията / ансамбли} & {\color{muted}eager} & {\color{muted}признаци} & {\color{muted}разширение} \\
+    {\color{muted}1D CNN / LSTM върху суровия ред} & {\color{muted}eager} & {\color{muted}суров ред} & {\color{muted}извън обхвата} \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.6em}
+
+  \begin{itemize}
+    \item \textbf{Baseline-и:} мажоритарен клас и ръчни прагове („висок IPC и диск = компресия“)
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Избран подход}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Признаци за прозорец}
+      \begin{itemize}\small
+        \item За всеки сигнал: средно, ст. отклонение, мин, макс, медиана, наклон, автокорелация (лаг 1)
+        \item Нормализирани величини: IPC, енергия/инструкция, запис/инструкция
+        \item $\approx$ 90 признака, $z$-нормализация
+      \end{itemize}
+      \vspace{0.3em}
+      \textbf{Модели, всички от нулата}
+      \begin{itemize}\small
+        \item kNN (евклидово + DTW), гаусов NB
+        \item Softmax регресия с L2, mini-batch GD
+        \item MLP с 1--2 скрити слоя, backprop
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{Softmax регресия}
+        \small
+        \[
+          p(y{=}k \mid \mathbf{x}) = \frac{e^{\mathbf{w}_k^\top \mathbf{x} + b_k}}{\sum_{j=1}^{K} e^{\mathbf{w}_j^\top \mathbf{x} + b_j}}
+        \]
+        \[
+          \mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N} \log p(y_i \mid \mathbf{x}_i) + \frac{\lambda}{2}\lVert W \rVert^2
+        \]
+        \[
+          \nabla_{\mathbf{w}_k}\mathcal{L} = \frac{1}{N}\sum_{i} \bigl(p_{ik} - [y_i{=}k]\bigr)\,\mathbf{x}_i + \lambda \mathbf{w}_k
+        \]
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Архитектура и инструменти}
+  \centering
+  \begin{tikzpicture}[node distance=0.32cm]
+    \node[box] (gen) {Генератор на\\натоварвания};
+    \node[box,right=of gen] (col) {Колектор\\{\scriptsize\texttt{proc\_pid\_rusage}}};
+    \node[box,right=0.75cm of col] (feat) {Прозорци\\и признаци};
+    \node[hot,right=of feat] (clf) {Класификатори\\{\scriptsize kNN · NB · Softmax · MLP}};
+    \node[box,above right=0.1cm and 0.32cm of clf] (eval) {Оценка и\\експерименти};
+    \node[box,below right=0.1cm and 0.32cm of clf] (demo) {Живо демо\\{\scriptsize „top“ с класове}};
+    \draw[arr] (gen) -- (col);
+    \draw[arr] (col) -- node[above,font=\tiny,color=muted]{CSV} (feat);
+    \draw[arr] (feat) -- (clf);
+    \draw[arr] (clf.east) -- (eval.west);
+    \draw[arr] (clf.east) -- (demo.west);
+  \end{tikzpicture}
+  \vspace{0.8em}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\small
+        \item \textbf{C++20}, само стандартна библиотека
+        \item Без ML библиотеки: линейна алгебра, оптимизация и метрики са мои
+        \item CMake, единични тестове на градиентите (числена проверка)
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\small
+        \item Генератор: shell скриптове + реални програми
+        \item Графики: gnuplot (само визуализация)
+        \item Демо: класифицира живите процеси на лаптопа
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{План на експериментите}
+  \begin{description}[RQ1]\small
+    \item[RQ1] Може ли типът работа да се разпознае надеждно само от броячите?\\{\color{muted}сравнение на всички модели срещу baseline-ите}
+    \item[RQ2] Lazy срещу eager учене\\{\color{muted}точност срещу време за обучение/предсказване и памет}
+    \item[RQ3] Колко кратък може да е прозорецът?\\{\color{muted}$T \in \{1, 2, 5, 10, 30\}$ s, т.е. колко бързо откриваме майнинг}
+    \item[RQ4] Обобщава ли се към \alert{непозната програма} от същия клас?\\{\color{muted}обучение на gzip + xz, тест на zstd (leave-one-program-out)}
+    \item[RQ5] Кои сигнали носят информацията?\\{\color{muted}ablation: само CPU + RAM (класически мониторинг) срещу + IPC и енергия}
+    \item[RQ6] Разпознаване на „непознат“ клас чрез праг на увереността
+  \end{description}
+\end{frame}
+
+\begin{frame}{Оценка}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Мерки}
+      \begin{itemize}\small
+        \item \alert{Macro-F1} (основна, класовете може да са небалансирани)
+        \item Accuracy, precision / recall по класове
+        \item Матрица на объркванията
+        \item Log-loss за вероятностните модели
+        \item Време за обучение и предсказване, памет
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \textbf{Протокол}
+      \begin{itemize}\small
+        \item Разделяне \textbf{по пускане}, не по прозорец
+        \item Group $k$-fold ($k{=}5$) + leave-one-program-out
+        \item Хиперпараметри само върху валидационни фолдове
+      \end{itemize}
+      \vspace{0.3em}
+      \begin{alertblock}{Защо по пускане?}
+        \small Съседните прозорци от едно пускане са почти еднакви. Ако попаднат и в обучението, и в теста, резултатът е изкуствено висок.
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Рискове и резервен план}
+  \small
+  \begin{tabular}{@{}p{0.42\textwidth}p{0.52\textwidth}@{}}
+    \toprule
+    Риск & Какво правя \\
+    \midrule
+    Задачата се оказва твърде лесна & По-близки класове (компресия срещу хеширане), смесени натоварвания, фонов шум \\
+    Броячите са достъпни само за собствени процеси & Колекторът сам стартира натоварванията като деца; алтернатива: Linux \texttt{/proc} + \texttt{perf\_event} в Docker \\
+    Влияние на температура и честота & Захранване от мрежа, разбъркан ред, признаци „на инструкция“ \\
+    Моделът научава машината, а не работата & Тест на втора машина (ако има достъп) \\
+    MLP не се обучава стабилно & Числена проверка на градиентите, softmax регресията остава основен модел \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{План във времето}
+  \centering
+  \begin{tikzpicture}[x=1.3cm,y=0.62cm]
+    \foreach \i/\lab in {0/21.12,1/28.12,2/04.01,3/11.01,4/18.01,5/изпит} {
+      \draw[muted!50] (\i,0.4) -- (\i,-5.4);
+      \node[font=\scriptsize,color=muted] at (\i,0.8) {\lab};
+    }
+    \foreach \y/\a/\b/\lab/\c in {
+      0/0/1/{Колектор + генератор}/accent,
+      -1/0.7/2/{Събиране на данни}/accent,
+      -2/1.5/2.6/{Признаци + baseline-и}/accent,
+      -3/2/3.6/{kNN, NB, Softmax, MLP}/warn,
+      -4/3.3/4.6/{Експерименти RQ1--RQ6}/warn,
+      -5/4.2/5/{Документация + демо}/okgreen} {
+      \fill[\c!80,rounded corners=2pt] (\a,\y-0.32) rectangle (\b,\y+0.32);
+      \node[anchor=east,font=\small] at (-0.15,\y) {\lab};
+    }
+  \end{tikzpicture}
+  \vspace{0.6em}
+
+  {\small Документация по шаблона на курса, код в Moodle, защита с демо на изпита}
+\end{frame}
+
+\begin{frame}{Обобщение}
+  \begin{itemize}
+    \item \textbf{Задача:} по 10 секунди телеметрия да познаем \emph{какво} прави процесът, сред 8 класа
+    \item \textbf{Данни:} собствен датасет от броячи на ОС и процесора, $\approx$ 10\,000 прозореца
+    \item \textbf{Методи:} kNN (+DTW), наивен Бейс, softmax регресия, MLP, всички на C++ от нулата
+    \item \textbf{Оценка:} macro-F1, разделяне по пускане, непознати програми, кратки прозорци
+    \item \textbf{Резултат:} код, датасет, сравнителен анализ и \alert{живо демо}
+  \end{itemize}
+  \vspace{1em}
+  \centering
+  {\Large\color{accent}\textbf{Въпроси и препоръки?}}
+\end{frame}
+
+\begin{frame}{Литература}
+  \footnotesize
+  \begin{itemize}
+    \item S. Russell, P. Norvig. \emph{Artificial Intelligence: A Modern Approach}, 4th ed. Pearson, 2020.
+    \item T. Mitchell. \emph{Machine Learning}. McGraw-Hill, 1997.
+    \item J. Demme et al. On the feasibility of online malware detection with performance counters. \emph{ISCA}, 2013.
+    \item R. Tahir et al. Mining on someone else's dime: mitigating covert mining operations in clouds and enterprises. \emph{RAID}, 2017.
+    \item B. Gregg. Thinking methodically about performance. \emph{ACM Queue} 10(12), 2012.
+    \item H. Sakoe, S. Chiba. Dynamic programming algorithm optimization for spoken word recognition. \emph{IEEE Trans. ASSP} 26(1), 1978.
+    \item A. Bagnall et al. The great time series classification bake off. \emph{Data Mining and Knowledge Discovery} 31, 2017.
+    \item Apple. \texttt{<sys/resource.h>}, \texttt{<libproc.h>}: \texttt{proc\_pid\_rusage}, \texttt{rusage\_info\_v6}. macOS SDK.
+  \end{itemize}
+\end{frame}
+
+\appendix
+
+\begin{frame}{Резервен слайд: останалите модели}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Гаусов наивен Бейс}
+        \small
+        \[
+          \hat{y} = \arg\max_{k}\; \log P(k) + \sum_{j=1}^{d} \log \mathcal{N}\!\left(x_j;\, \mu_{kj}, \sigma_{kj}^2\right)
+        \]
+      \end{block}
+      \begin{block}{kNN}
+        \small
+        \[
+          \hat{y} = \arg\max_{k} \sum_{\mathbf{x}' \in N_k(\mathbf{x})} \frac{[y' = k]}{d(\mathbf{x},\mathbf{x}') + \varepsilon}
+        \]
+        $d$: евклидово разстояние върху признаци или DTW върху суровите редове
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{DTW}
+        \small
+        \[
+          \begin{aligned}D(i,j) = c(a_i,b_j) + \min\{&D(i{-}1,j),\, D(i,j{-}1),\\ &D(i{-}1,j{-}1)\}\end{aligned}
+        \]
+        Ограничение с прозорец на Sakoe--Chiba за $O(S \cdot w)$
+      \end{block}
+      \begin{block}{MLP}
+        \small
+        $\mathbf{x} \to$ ReLU($W_1\mathbf{x}+\mathbf{b}_1$) $\to$ softmax($W_2\mathbf{h}+\mathbf{b}_2$)\\
+        Backprop + Adam, early stopping по валидационен фолд
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}
