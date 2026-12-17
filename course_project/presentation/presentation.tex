@@ -13,14 +13,15 @@
 
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc}
+\usetikzlibrary{positioning,arrows.meta,calc}
 
 \definecolor{ink}{HTML}{1F2933}
 \definecolor{accent}{HTML}{0B6E99}
 \definecolor{accentlight}{HTML}{E3F1F8}
 \definecolor{warn}{HTML}{B54708}
-\definecolor{muted}{HTML}{6B7785}
+\definecolor{muted}{HTML}{5F6B78}
 
 \setbeamercolor{normal text}{fg=ink}
 \setbeamercolor{structure}{fg=accent}
@@ -36,21 +37,27 @@
 \setbeamerfont{title}{size=\huge,series=\bfseries}
 \setbeamertemplate{navigation symbols}{}
 \setbeamertemplate{itemize items}{\color{accent}$\bullet$}
-\setbeamertemplate{itemize subitem}{\color{muted}--}
 \setbeamertemplate{blocks}[rounded]
-\setbeamertemplate{footline}{\leavevmode\hbox to\paperwidth{\hspace{1em}\color{muted}\scriptsize Пръстови отпечатъци на натоварването\hfill\insertframenumber/\inserttotalframenumber\hspace{1em}}\vspace{0.6em}}
+\setbeamertemplate{footline}{\leavevmode\hbox to\paperwidth{\hspace{1em}\color{muted}\scriptsize Многомерна класификация на въпроси за адаптивен RAG\hfill\insertframenumber/\inserttotalframenumber\hspace{1em}}\vspace{0.6em}}
 
 \tikzset{
-  box/.style={draw=accent,fill=accentlight,rounded corners=3pt,minimum height=1.05cm,inner xsep=4pt,align=center,font=\footnotesize},
+  box/.style={draw=accent,fill=accentlight,rounded corners=3pt,minimum height=1cm,inner xsep=6pt,align=center,font=\small},
   hot/.style={box,draw=warn,fill=warn!8},
-  arr/.style={-{Stealth[length=2.2mm]},thick,color=accent}
+  arr/.style={-{Stealth[length=2.2mm]},thick,color=accent},
+  hotarr/.style={arr,color=warn}
 }
 
-\title{Пръстови отпечатъци на натоварването}
-\subtitle{Мултиномна класификация на типа работа на процес\\по броячи на операционната система и процесора,\\реализирана от нулата на C++}
+\newcommand{\databar}[4]{%
+  \node[anchor=east,font=\footnotesize] at (-0.1,#1) {#2};
+  \fill[accent] (0,#1-0.3) rectangle (#3*0.0013,#1+0.3);
+  \node[anchor=west,font=\footnotesize,color=muted] at (#3*0.0013,#1) {#3 (#4\%)};
+}
+
+\title[Многомерна класификация на въпроси за адаптивен RAG]{\texorpdfstring{Многомерна класификация\\на въпроси за адаптивен RAG}{Многомерна класификация на въпроси за адаптивен RAG}}
+\subtitle{Обогатяване на заявката по профила на въпроса:\\домейн $\times$ тип $\times$ динамичност}
 \author[Йоан Байчев]{\texorpdfstring{Йоан Байчев \quad ФН: 0MI0600328}{Йоан Байчев}}
 \institute{Интелигентни системи (Data Mining), ФМИ, СУ „Св. Климент Охридски“\\Преподавател: проф. Иван Койчев}
-\date{Представяне на задание за курсов проект \quad декември 2026}
+\date{Предложение за курсов проект \quad декември 2026}
 
 \begin{document}
 
@@ -58,275 +65,402 @@
   \titlepage
 \end{frame}
 
-\begin{frame}{Мотивация: мониторингът казва „колко“, но не и „какво“}
+\begin{frame}{Мотивация: различни въпроси, една и съща стратегия}
+  \textbf{RAG} (Retrieval-Augmented Generation): моделът отговаря по намерени документи.
+  \vspace{0.5em}
+
+  \centering
+  \begin{tikzpicture}[node distance=0.8cm]
+    \node[box] (q) {Въпрос};
+    \node[box,right=of q] (r) {Търсене\\{\footnotesize винаги $k$ откъса}};
+    \node[box,right=of r] (g) {Езиков\\модел};
+    \node[box,right=of g] (a) {Отговор};
+    \draw[arr] (q) -- (r);
+    \draw[arr] (r) -- (g);
+    \draw[arr] (g) -- (a);
+  \end{tikzpicture}
+  \vspace{0.7em}
+
+  \footnotesize
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.49\textwidth}>{\raggedright\arraybackslash}p{0.45\textwidth}@{}}
+    \toprule
+    \normalsize Въпрос & \normalsize От какво има нужда \\
+    \midrule
+    \textit{what was the open price of pavs last friday?} & Актуални данни, а не памет на модела \\
+    \textit{where did the ceo of salesforce previously work?} & Две стъпки: кой е и къде е работил \\
+    \textit{when did kim kardashian win a golden globes?} & Отхвърляне на грешната предпоставка \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.7em}
+
+  \normalsize
+  \textbf{Идея:} разпознаваме \alert{какъв е въпросът} и по това го превръщаме в по-добра заявка за търсене.
+\end{frame}
+
+\begin{frame}{Формулировка на задачата}
+  \textbf{Вход:} текстът на въпроса $x$ \hfill \textbf{Изход:} профил от три етикета $\mathbf{y} = (y_1, y_2, y_3)$
+  \vspace{0.8em}
+
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}lcl@{}}
+    \toprule
+    Измерение & Класове & Стойности \\
+    \midrule
+    $y_1$: домейн & 5 & финанси, спорт, музика, филми, общи \\[0.2em]
+    $y_2$: тип & 8 & прост, с условие, сравнение, агрегация, множество, \\
+    & & многостъпков, с последваща обработка, грешна предпоставка \\[0.2em]
+    $y_3$: динамичност & 4 & статичен, бавно променлив, бързо променлив, реално време \\
+    \bottomrule
+  \end{tabular}
+  \normalsize
+  \vspace{0.9em}
+
   \begin{columns}[T]
-    \begin{column}{0.55\textwidth}
-      \begin{itemize}
-        \item Класическият мониторинг показва \alert{CPU 100\%}, RAM, диск
-        \item Не казва \textbf{какъв вид работа} върши процесът
-        \item Реални сценарии:
-        \begin{itemize}
-          \item скрит криптомайнинг на сървър или лаптоп
-          \item „шумен съсед“ в споделена машина
-          \item процес с невинно име, който прави нещо друго
-          \item планиране на капацитет по тип натоварване
-        \end{itemize}
-      \end{itemize}
-    \end{column}
-    \begin{column}{0.42\textwidth}
-      \begin{block}{Идея}
-        Всеки тип работа оставя \textbf{характерен отпечатък} в броячите: инструкции за цикъл, енергия, диск, памет, събуждания.
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Пример}
+        \small\textit{where did the ceo of salesforce previously work?}\\[0.2em]
+        $\mathbf{y}$ = (финанси, многостъпков, бавно променлив)
       \end{block}
-      \vspace{0.4em}
-      \begin{alertblock}{Въпрос}
-        Може ли по 10 секунди телеметрия да кажем \emph{какво} прави процесът?
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{alertblock}{Защо многомерна?}
+        \small Няколко целеви променливи наведнъж, всяка с повече от два класа. Възможни профили: $5 \cdot 8 \cdot 4 = 160$.
       \end{alertblock}
     \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}{Формулировка на задачата}
-  \begin{itemize}
-    \item \textbf{Вход:} прозорец от $T$ секунди телеметрия на един процес (и неговите деца)
-    \[
-      X \in \mathbb{R}^{S \times m}, \quad S = \text{брой отчитания}, \; m = \text{брой сигнали}
-    \]
-    \item \textbf{Изход:} клас $y \in \{1,\dots,K\}$, $K = 8$, т.е. \alert{мултиномна класификация}
-  \end{itemize}
-  \vspace{0.3em}
+\begin{frame}{Данни: CRAG (Meta, 2024)}
   \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \small
-      \begin{enumerate}
-        \item Компилация \quad {\color{muted}(clang, make)}
-        \item Компресия \quad {\color{muted}(gzip, xz, zstd)}
-        \item Хеширане / майнинг \quad {\color{muted}(sha256, scrypt)}
-        \item Видео енкодинг \quad {\color{muted}(ffmpeg)}
-      \end{enumerate}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \small
-      \begin{enumerate}
-        \setcounter{enumi}{4}
-        \item База данни \quad {\color{muted}(SQLite, OLTP заявки)}
-        \item Уеб сървър под товар \quad {\color{muted}(nginx + wrk)}
-        \item Обучение на невронна мрежа
-        \item Интерактивен / фонов процес
-      \end{enumerate}
-    \end{column}
-  \end{columns}
-  \vspace{0.4em}
-  \centering\small{\color{muted}Разширение: отказ с отговор „\textbf{непознат}“ при ниска увереност (open-set)}
-\end{frame}
-
-\begin{frame}{Данни: събирам ги сам}
-  \begin{columns}[T]
-    \begin{column}{0.5\textwidth}
-      \textbf{Колектор на C++} \;{\color{muted}\small(macOS, Apple M5)}
-      \begin{itemize}\small
-        \item \texttt{proc\_pid\_rusage(RUSAGE\_INFO\_V6)}, без root права
-        \item 4 отчитания/s, сумира цялото дърво от процеси
-        \item Сигнали (делти за интервал):
+    \begin{column}{0.44\textwidth}
+      \begin{itemize}
+        \item \textbf{2700} публични въпроса на английски
+        \item Готови етикети и по трите измерения
+        \item Очакван отговор за всеки въпрос
+        \item До 5 уеб страници към въпрос
+        \item Лиценз CC BY-NC 4.0
+      \end{itemize}
+      \vspace{0.5em}
+      \begin{alertblock}{Трудности}
         \begin{itemize}
-          \item CPU user / system, runnable време
-          \item \textbf{инструкции, цикли} $\Rightarrow$ IPC
-          \item дял P-core цикли, \textbf{енергия} (nJ)
-          \item диск четене/запис, page-ins
-          \item физическа памет, събуждания
+          \item Небалансирани класове
+          \item Средно под 17 въпроса на профил
         \end{itemize}
-      \end{itemize}
+      \end{alertblock}
     \end{column}
-    \begin{column}{0.47\textwidth}
-      \textbf{Генератор на натоварвания}
-      \begin{itemize}\small
-        \item 8 класа $\times$ 3--5 програми $\times$ различни входове
-        \item $\sim$10 пускания по 2--3 мин, разбъркан ред
-        \item Прозорци 10\,s със стъпка 5\,s $\Rightarrow$ \alert{$\approx$ 10\,000 примера}
-      \end{itemize}
-      \vspace{0.3em}
-      \begin{block}{Предварителна проба (1 s)}
-        \small
-        \begin{tabular}{@{}lr@{}}
-          \texttt{yes > /dev/null} & IPC $= 4.45$ \\
-          FP цикъл със зависимости & IPC $= 0.70$
-        \end{tabular}\\[0.2em]
-        {\footnotesize Броячите работят и ясно различават програмите.}
-      \end{block}
+    \begin{column}{0.54\textwidth}
+      \centering
+      \begin{tikzpicture}[y=0.43cm]
+        \node[anchor=west,font=\small\bfseries,color=accent] at (-3.6,13.1) {Тип на въпроса};
+        \databar{12}{прост}{752}{28}
+        \databar{11}{с условие}{407}{15}
+        \databar{10}{сравнение}{333}{12}
+        \databar{9}{агрегация}{311}{12}
+        \databar{8}{грешна предпоставка}{309}{11}
+        \databar{7}{множество}{249}{9}
+        \databar{6}{многостъпков}{231}{9}
+        \databar{5}{последваща обработка}{108}{4}
+        \node[anchor=west,font=\small\bfseries,color=accent] at (-3.6,3.6) {Динамичност};
+        \databar{2.5}{статичен}{1498}{55}
+        \databar{1.5}{бавно променлив}{582}{22}
+        \databar{0.5}{бързо променлив}{353}{13}
+        \databar{-0.5}{в реално време}{267}{10}
+      \end{tikzpicture}
     \end{column}
   \end{columns}
 \end{frame}
 
 \begin{frame}{Кратък обзор: какво е правено}
   \begin{itemize}
-    \item \textbf{Хардуерни броячи за откриване на зловреден код}\\
-      {\small Demme et al., ISCA 2013: програмите се различават по профила на броячите}
-    \item \textbf{Откриване на скрит майнинг в облака}\\
-      {\small Tahir et al., RAID 2017 (MineGuard): майнингът има стабилен отпечатък}
-    \item \textbf{Методология за мониторинг}\\
-      {\small Gregg, USE method, 2012: utilization / saturation / errors, т.е. \emph{колко}, не \emph{какво}}
-    \item \textbf{Класификация на времеви редове}\\
-      {\small Bagnall et al., 2017: kNN с DTW е труден за побиване baseline}
+    \setlength{\itemsep}{0.5em}
+    \item \textbf{RAG} {\color{muted}(Lewis et al., 2020)}\\
+      {\small Търсене и генериране в една система, с еднаква стратегия за всички въпроси}
+    \item \textbf{Adaptive-RAG} {\color{muted}(Jeong et al., 2024)}\\
+      {\small Класификатор избира стратегия, но само по \emph{сложност} на въпроса}
+    \item \textbf{Маршрутизиране с леки модели} {\color{muted}(Bansal, Agarwal, 2026)}\\
+      {\small Един етикет с 3 класа; TF-IDF + SVM се справя по-добре от sentence embeddings}
+    \item \textbf{Многомерна класификация} {\color{muted}(Read et al., 2021; Gil-Begue et al., 2021)}\\
+      {\small Вериги от класификатори и Бейсови мрежи, които ползват връзките между етикетите}
   \end{itemize}
-  \vspace{0.4em}
+  \vspace{0.5em}
   \begin{block}{Моят фокус}
-    Обикновени броячи на ниво процес (без root, без специален хардуер), \textbf{многокласова} постановка, кратки прозорци, непознати програми и всичко реализирано от нулата.
+    Не един етикет, а \textbf{цял профил} на въпроса, който обогатява заявката за търсене.
   \end{block}
 \end{frame}
 
-\begin{frame}{Възможни подходи}
+\begin{frame}{Възможни подходи към трите етикета}
+  \begin{columns}[T]
+    \begin{column}{0.31\textwidth}
+      \centering
+      \textbf{Независими модели}\\[0.6em]
+      \begin{tikzpicture}
+        \node[box,minimum height=0.7cm] (x) at (0,0) {$x$};
+        \node[box,minimum height=0.7cm] (a) at (2.2,1) {$y_1$};
+        \node[box,minimum height=0.7cm] (b) at (2.2,0) {$y_2$};
+        \node[box,minimum height=0.7cm] (c) at (2.2,-1) {$y_3$};
+        \draw[arr] (x) -- (a);
+        \draw[arr] (x) -- (b);
+        \draw[arr] (x) -- (c);
+      \end{tikzpicture}\\[0.6em]
+      \raggedright\small
+      {\color{accent}\textbf{+}} просто и бързо\\
+      {\color{warn}\textbf{–}} губи връзките между етикетите
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \centering
+      \textbf{Общ етикет}\\[0.6em]
+      \begin{tikzpicture}
+        \path (0,1.36) -- (0,-1.36);
+        \node[box,minimum height=0.7cm] (x) at (0,0) {$x$};
+        \node[box,minimum height=0.7cm] (a) at (2.4,0) {$(y_1,y_2,y_3)$};
+        \draw[arr] (x) -- (a);
+      \end{tikzpicture}\\[0.6em]
+      \raggedright\small
+      {\color{accent}\textbf{+}} пази всички връзки\\
+      {\color{warn}\textbf{–}} до 160 класа с малко примери
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \centering
+      \alert{\textbf{Верига от класификатори}}\\[0.6em]
+      \begin{tikzpicture}
+        \node[box,minimum height=0.7cm] (x) at (0,0) {$x$};
+        \node[hot,minimum height=0.7cm] (a) at (2.2,1) {$y_1$};
+        \node[hot,minimum height=0.7cm] (c) at (2.2,0) {$y_3$};
+        \node[hot,minimum height=0.7cm] (b) at (2.2,-1) {$y_2$};
+        \draw[arr] (x) -- (a);
+        \draw[arr] (x) -- (b);
+        \draw[arr] (x) -- (c);
+        \draw[hotarr] (a) -- (c);
+        \draw[hotarr] (c) -- (b);
+        \draw[hotarr] (a.east) to[bend left=60] (b.east);
+      \end{tikzpicture}\\[0.6em]
+      \raggedright\small
+      {\color{accent}\textbf{+}} пази връзките без 160 класа\\
+      {\color{warn}\textbf{–}} грешка в началото се пренася
+    \end{column}
+  \end{columns}
+  \vspace{1em}
   \centering
-  \footnotesize
-  \begin{tabular}{@{}llll@{}}
-    \toprule
-    Подход & Тип & Вход & Лекция \\
-    \midrule
-    k най-близки съседи (евклидово) & lazy & признаци & Учене по примери \\
-    k най-близки съседи с DTW & lazy & суров ред & Учене по примери \\
-    Наивен Бейсов класификатор (гаусов) & eager & признаци & Бейсово учене \\
-    Мултиномна логистична регресия (softmax) & eager & признаци & Въведение в МО \\
-    Многослоен перцептрон (MLP) & eager & признаци & Невронни мрежи \\
-    \midrule
-    {\color{muted}Дърво на решенията / ансамбли} & {\color{muted}eager} & {\color{muted}признаци} & {\color{muted}разширение} \\
-    {\color{muted}1D CNN / LSTM върху суровия ред} & {\color{muted}eager} & {\color{muted}суров ред} & {\color{muted}извън обхвата} \\
-    \bottomrule
-  \end{tabular}
-  \vspace{0.6em}
-
-  \begin{itemize}
-    \item \textbf{Baseline-и:} мажоритарен клас и ръчни прагове („висок IPC и диск = компресия“)
-  \end{itemize}
+  \textbf{Пример за връзка:} цена на акция $\Rightarrow$ „финанси“ \emph{и} „в реално време“
 \end{frame}
 
-\begin{frame}{Избран подход}
+\begin{frame}{Избран подход: класификация}
   \begin{columns}[T]
-    \begin{column}{0.5\textwidth}
-      \textbf{Признаци за прозорец}
-      \begin{itemize}\small
-        \item За всеки сигнал: средно, ст. отклонение, мин, макс, медиана, наклон, автокорелация (лаг 1)
-        \item Нормализирани величини: IPC, енергия/инструкция, запис/инструкция
-        \item $\approx$ 90 признака, $z$-нормализация
+    \begin{column}{0.48\textwidth}
+      \textbf{Признаци от текста}
+      \begin{itemize}
+        \item TF-IDF на думи и двойки думи
+        \item Въпросителна дума, дължина, числа, дати
       \end{itemize}
-      \vspace{0.3em}
-      \textbf{Модели, всички от нулата}
-      \begin{itemize}\small
-        \item kNN (евклидово + DTW), гаусов NB
-        \item Softmax регресия с L2, mini-batch GD
-        \item MLP с 1--2 скрити слоя, backprop
+      \vspace{0.5em}
+      \textbf{Модели, реализирани от нулата}
+      \begin{itemize}
+        \item Наивен Бейс с изглаждане на Лаплас
+        \item kNN с косинусова близост
+        \item Softmax регресия
+        \item Многослоен перцептрон
       \end{itemize}
+      \vspace{0.5em}
+      \textbf{Baseline:} най-честият клас
     \end{column}
-    \begin{column}{0.47\textwidth}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Верига от класификатори}
+        \small
+        Домейн $\rightarrow$ динамичност $\rightarrow$ тип. Всеки модел получава и предишните предсказания:
+        \[
+          \begin{aligned}
+            \hat{y}_1 &= \arg\max_{c}\; p(c \mid \mathbf{x}) \\
+            \hat{y}_3 &= \arg\max_{c}\; p(c \mid \mathbf{x}, \hat{y}_1) \\
+            \hat{y}_2 &= \arg\max_{c}\; p(c \mid \mathbf{x}, \hat{y}_1, \hat{y}_3)
+          \end{aligned}
+        \]
+      \end{block}
       \begin{block}{Softmax регресия}
         \small
         \[
-          p(y{=}k \mid \mathbf{x}) = \frac{e^{\mathbf{w}_k^\top \mathbf{x} + b_k}}{\sum_{j=1}^{K} e^{\mathbf{w}_j^\top \mathbf{x} + b_j}}
-        \]
-        \[
-          \mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N} \log p(y_i \mid \mathbf{x}_i) + \frac{\lambda}{2}\lVert W \rVert^2
-        \]
-        \[
-          \nabla_{\mathbf{w}_k}\mathcal{L} = \frac{1}{N}\sum_{i} \bigl(p_{ik} - [y_i{=}k]\bigr)\,\mathbf{x}_i + \lambda \mathbf{w}_k
+          p(c \mid \mathbf{x}) = \frac{e^{\mathbf{w}_c^\top \mathbf{x} + b_c}}{\sum_{j} e^{\mathbf{w}_j^\top \mathbf{x} + b_j}}
         \]
       \end{block}
     \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}{Архитектура и инструменти}
+\begin{frame}{Избран подход: обогатяване на заявката}
   \centering
-  \begin{tikzpicture}[node distance=0.32cm]
-    \node[box] (gen) {Генератор на\\натоварвания};
-    \node[box,right=of gen] (col) {Колектор\\{\scriptsize\texttt{proc\_pid\_rusage}}};
-    \node[box,right=0.75cm of col] (feat) {Прозорци\\и признаци};
-    \node[hot,right=of feat] (clf) {Класификатори\\{\scriptsize kNN · NB · Softmax · MLP}};
-    \node[box,above right=0.1cm and 0.32cm of clf] (eval) {Оценка и\\експерименти};
-    \node[box,below right=0.1cm and 0.32cm of clf] (demo) {Живо демо\\{\scriptsize „top“ с класове}};
-    \draw[arr] (gen) -- (col);
-    \draw[arr] (col) -- node[above,font=\tiny,color=muted]{CSV} (feat);
-    \draw[arr] (feat) -- (clf);
-    \draw[arr] (clf.east) -- (eval.west);
-    \draw[arr] (clf.east) -- (demo.west);
+  \begin{tikzpicture}[node distance=0.6cm]
+    \node[box] (q) {Въпрос};
+    \node[hot,right=of q] (p) {Профил\\{\footnotesize 3 етикета}};
+    \node[hot,right=of p] (w) {Обогатена\\заявка};
+    \node[box,right=of w] (r) {Търсене\\{\footnotesize BM25}};
+    \node[box,right=of r] (g) {Езиков\\модел};
+    \node[box,right=of g] (a) {Отговор};
+    \draw[arr] (q) -- (p);
+    \draw[arr] (p) -- (w);
+    \draw[arr] (w) -- (r);
+    \draw[arr] (r) -- (g);
+    \draw[arr] (g) -- (a);
   \end{tikzpicture}
-  \vspace{0.8em}
+  \vspace{0.3em}
+
+  \footnotesize
+  \renewcommand{\arraystretch}{1.0}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.4\textwidth}@{}}
+    \toprule
+    Етикет & Как се обогатява заявката & Пример \\
+    \midrule
+    сравнение & по една заявка за всеки обект & „asia vs europe“ $\rightarrow$ „asia area“, „europe area“ \\
+    многостъпков & верига: отговорът на първата влиза във втората & „salesforce ceo“ $\rightarrow$ „marc benioff career“ \\
+    последваща обработка & търсят се суровите данни & „steve nash 3-point attempts by season“ \\
+    агрегация, множество & търсене на пълен списък & „list of \dots“, „number of \dots“ \\
+    грешна предпоставка & търси се и самото твърдение & „kim kardashian golden globe“ \\
+    \midrule
+    бързо променлив, реално време & относително време $\rightarrow$ дата на въпроса & „last friday“ $\rightarrow$ „march 8, 2024“ \\
+    \midrule
+    домейн & думи от речника на областта & „pavs“ $\rightarrow$ „pavs stock“ \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.4em}
+
+  \small
+  Търсачката е същата. \textbf{Променя се само заявката}, затова се променя и намереното.
+\end{frame}
+
+\begin{frame}{Пример: от въпроса до търсенето}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \begin{itemize}\small
-        \item \textbf{C++20}, само стандартна библиотека
-        \item Без ML библиотеки: линейна алгебра, оптимизация и метрики са мои
-        \item CMake, единични тестове на градиентите (числена проверка)
-      \end{itemize}
+      \centering
+      \begin{tikzpicture}[node distance=0.28cm,every node/.style={text width=6.6cm,align=center,font=\small}]
+        \node[box] (q) {\textit{what was the open price of pavs last friday?}\\{\footnotesize\color{muted}зададен в сряда, 13.03.2024}};
+        \node[hot,below=of q] (p) {(финанси, прост,\\в реално време)};
+        \node[box,below=of p] (w) {„pavs \textbf{stock} open price \textbf{march 8, 2024}“};
+        \node[box,below=of w,fill=white] (e) {\footnotesize намира цената за точния ден,\\а не произволна стара цена};
+        \draw[arr] (q) -- (p);
+        \draw[arr] (p) -- (w);
+        \draw[arr] (w) -- (e);
+      \end{tikzpicture}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \begin{itemize}\small
-        \item Генератор: shell скриптове + реални програми
-        \item Графики: gnuplot (само визуализация)
-        \item Демо: класифицира живите процеси на лаптопа
+      \centering
+      \begin{tikzpicture}[node distance=0.28cm,every node/.style={text width=6.6cm,align=center,font=\small}]
+        \node[box] (q) {\textit{where did the ceo of salesforce previously work?}\\{\footnotesize\color{muted}\phantom{x}}};
+        \node[hot,below=of q] (p) {(финанси, многостъпков,\\бавно променлив)};
+        \node[box,below=of p] (w) {1) „salesforce ceo“ $\rightarrow$ Marc Benioff\\2) „marc benioff career before salesforce“};
+        \node[box,below=of w,fill=white] (e) {\footnotesize втората заявка търси звеното,\\което въпросът не назовава};
+        \draw[arr] (q) -- (p);
+        \draw[arr] (p) -- (w);
+        \draw[arr] (w) -- (e);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \vspace{0.6em}
+  \centering\small
+  Датата и думите за областта се добавят с правила. Разбиването иска езиковия модел,\\затова класификаторът го пуска \textbf{само} за съставните въпроси.
+\end{frame}
+
+\begin{frame}{Инструменти и план за реализация}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \textbf{Инструменти}
+      \begin{itemize}
+        \item \textbf{C++20}, стандартна библиотека: признаци, класификатори, BM25, метрики
+        \item \textbf{Python}: само подготовка на данните и връзка с езиковия модел
+        \item \textbf{Amazon Bedrock}: достъп до готов езиков модел на Anthropic
       \end{itemize}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \textbf{Стъпки}
+      \begin{enumerate}
+        \item Подготовка и анализ на данните
+        \item Признаци, baseline и наивен Бейс
+        \item kNN, softmax регресия и перцептрон
+        \item Общ етикет и верига от класификатори
+        \item Обогатяване на заявката и опростен RAG
+        \item Експерименти, анализ и документация
+      \end{enumerate}
+      \vspace{0.6em}
+      \begin{block}{Граница на проекта}
+        Моята работа е класификацията и обогатяването на заявката. Езиковият модел е готов и не се обучава.
+      \end{block}
     \end{column}
   \end{columns}
 \end{frame}
 
 \begin{frame}{План на експериментите}
-  \begin{description}[RQ1]\small
-    \item[RQ1] Може ли типът работа да се разпознае надеждно само от броячите?\\{\color{muted}сравнение на всички модели срещу baseline-ите}
-    \item[RQ2] Lazy срещу eager учене\\{\color{muted}точност срещу време за обучение/предсказване и памет}
-    \item[RQ3] Колко кратък може да е прозорецът?\\{\color{muted}$T \in \{1, 2, 5, 10, 30\}$ s, т.е. колко бързо откриваме майнинг}
-    \item[RQ4] Обобщава ли се към \alert{непозната програма} от същия клас?\\{\color{muted}обучение на gzip + xz, тест на zstd (leave-one-program-out)}
-    \item[RQ5] Кои сигнали носят информацията?\\{\color{muted}ablation: само CPU + RAM (класически мониторинг) срещу + IPC и енергия}
-    \item[RQ6] Разпознаване на „непознат“ клас чрез праг на увереността
-  \end{description}
+  \begin{enumerate}
+    \setlength{\itemsep}{0.75em}
+    \item \textbf{Кой модел е най-добър по всяко измерение?}\\
+      {\small\color{muted}Наивен Бейс, kNN, softmax и перцептрон срещу най-честия клас}
+    \item \textbf{Помагат ли връзките между етикетите?}\\
+      {\small\color{muted}Независими модели срещу общ етикет срещу верига}
+    \item \textbf{Кои признаци са важни?}\\
+      {\small\color{muted}Само думи; думи и двойки думи; с добавени структурни признаци}
+    \item \textbf{Подобрява ли обогатяването търсенето?}\\
+      {\small\color{muted}Около 200 тестови въпроса, една и съща търсачка; заявката е:}\\
+      {\small\color{muted}оригинална; обогатена по предсказания профил; по верния профил (горна граница);}\\
+      {\small\color{muted}пренаписана от езиковия модел за всеки въпрос, без профил}
+  \end{enumerate}
 \end{frame}
 
 \begin{frame}{Оценка}
   \begin{columns}[T]
-    \begin{column}{0.5\textwidth}
-      \textbf{Мерки}
-      \begin{itemize}\small
-        \item \alert{Macro-F1} (основна, класовете може да са небалансирани)
-        \item Accuracy, precision / recall по класове
+    \begin{column}{0.48\textwidth}
+      \textbf{Класификация}
+      \begin{itemize}
+        \item \alert{Macro-F1} за всяко измерение
+        \item Дял на \textbf{напълно познатите профили}
         \item Матрица на объркванията
-        \item Log-loss за вероятностните модели
-        \item Време за обучение и предсказване, памет
+      \end{itemize}
+      \vspace{0.5em}
+      \textbf{RAG}
+      \begin{itemize}
+        \item Съдържат ли намерените откъси верния отговор
+        \item Оценка като в CRAG:\\верен $+1$, „не знам“ $0$, грешен $-1$
+        \item Брой извиквания на модела
       \end{itemize}
     \end{column}
-    \begin{column}{0.47\textwidth}
+    \begin{column}{0.48\textwidth}
       \textbf{Протокол}
-      \begin{itemize}\small
-        \item Разделяне \textbf{по пускане}, не по прозорец
-        \item Group $k$-fold ($k{=}5$) + leave-one-program-out
-        \item Хиперпараметри само върху валидационни фолдове
+      \begin{itemize}
+        \item 80\% обучение, 20\% тест, стратифицирано
+        \item 5-кратна кръстосана проверка за избор на параметри
+        \item Тестът се ползва само накрая
       \end{itemize}
-      \vspace{0.3em}
-      \begin{alertblock}{Защо по пускане?}
-        \small Съседните прозорци от едно пускане са почти еднакви. Ако попаднат и в обучението, и в теста, резултатът е изкуствено висок.
+      \vspace{0.5em}
+      \begin{alertblock}{Внимание: изтичане на данни}
+        Почти еднаквите въпроси, например за цената на различни акции, остават в една и съща част.
       \end{alertblock}
     \end{column}
   \end{columns}
 \end{frame}
 
 \begin{frame}{Рискове и резервен план}
-  \small
-  \begin{tabular}{@{}p{0.42\textwidth}p{0.52\textwidth}@{}}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.42\textwidth}>{\raggedright\arraybackslash}p{0.52\textwidth}@{}}
     \toprule
     Риск & Какво правя \\
     \midrule
-    Задачата се оказва твърде лесна & По-близки класове (компресия срещу хеширане), смесени натоварвания, фонов шум \\
-    Броячите са достъпни само за собствени процеси & Колекторът сам стартира натоварванията като деца; алтернатива: Linux \texttt{/proc} + \texttt{perf\_event} в Docker \\
-    Влияние на температура и честота & Захранване от мрежа, разбъркан ред, признаци „на инструкция“ \\
-    Моделът научава машината, а не работата & Тест на втора машина (ако има достъп) \\
-    MLP не се обучава стабилно & Числена проверка на градиентите, softmax регресията остава основен модел \\
+    Малко примери за редките типове & Тежести на класовете; при нужда обединяване на близки типове \\
+    Типът се познава трудно само по думи & Структурни признаци и анализ на грешките \\
+    Веригата пренася грешки & Сравнение с друг ред и с независими модели \\
+    Обогатяването отклонява заявката & Търсене и с оригиналната заявка и обединяване на резултатите \\
+    Експериментът с RAG е бавен или скъп & По-малка извадка; класификацията е самостоятелен резултат \\
     \bottomrule
   \end{tabular}
 \end{frame}
 
 \begin{frame}{Обобщение}
   \begin{itemize}
-    \item \textbf{Задача:} по 10 секунди телеметрия да познаем \emph{какво} прави процесът, сред 8 класа
-    \item \textbf{Данни:} собствен датасет от броячи на ОС и процесора, $\approx$ 10\,000 прозореца
-    \item \textbf{Методи:} kNN (+DTW), наивен Бейс, softmax регресия, MLP, всички на C++ от нулата
-    \item \textbf{Оценка:} macro-F1, разделяне по пускане, непознати програми, кратки прозорци
-    \item \textbf{Резултат:} код, датасет, сравнителен анализ и \alert{живо демо}
+    \setlength{\itemsep}{0.6em}
+    \item \textbf{Задача:} от текста на въпроса към профил домейн $\times$ тип $\times$ динамичност
+    \item \textbf{Данни:} CRAG, 2700 въпроса с готови етикети
+    \item \textbf{Методи:} наивен Бейс, kNN, softmax и перцептрон от нулата; верига от класификатори
+    \item \textbf{Приложение:} обогатяване на заявката за търсене в RAG
+    \item \textbf{Оценка:} macro-F1, напълно познати профили и качество на търсенето
+    \item \textbf{Краен резултат:} код, сравнителен анализ и демонстрация
   \end{itemize}
-  \vspace{1em}
+  \vspace{1.6em}
   \centering
   {\Large\color{accent}\textbf{Въпроси и препоръки?}}
 \end{frame}
@@ -334,51 +468,16 @@
 \begin{frame}{Литература}
   \footnotesize
   \begin{itemize}
-    \item S. Russell, P. Norvig. \emph{Artificial Intelligence: A Modern Approach}, 4th ed. Pearson, 2020.
+    \setlength{\itemsep}{0.35em}
+    \item X. Yang et al. CRAG – Comprehensive RAG Benchmark. arXiv:2406.04744, 2024.
+    \item P. Lewis et al. Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. \emph{NeurIPS}, 2020.
+    \item S. Jeong et al. Adaptive-RAG: Learning to Adapt Retrieval-Augmented Large Language Models through Question Complexity. \emph{NAACL}, 2024.
+    \item P. Bansal, S. Agarwal. Lightweight Query Routing for Adaptive RAG: A Baseline Study on RAGRouter-Bench. arXiv:2604.03455, 2026.
+    \item J. Read, B. Pfahringer, G. Holmes, E. Frank. Classifier Chains: A Review and Perspectives. \emph{JAIR} 70, 2021.
+    \item S. Gil-Begue, C. Bielza, P. Larrañaga. Multi-dimensional Bayesian network classifiers: A survey. \emph{Artificial Intelligence Review}, 2021.
+    \item S. Russell, P. Norvig. \emph{Artificial Intelligence: A Modern Approach}. Prentice Hall, 2003.
     \item T. Mitchell. \emph{Machine Learning}. McGraw-Hill, 1997.
-    \item J. Demme et al. On the feasibility of online malware detection with performance counters. \emph{ISCA}, 2013.
-    \item R. Tahir et al. Mining on someone else's dime: mitigating covert mining operations in clouds and enterprises. \emph{RAID}, 2017.
-    \item B. Gregg. Thinking methodically about performance. \emph{ACM Queue} 10(12), 2012.
-    \item H. Sakoe, S. Chiba. Dynamic programming algorithm optimization for spoken word recognition. \emph{IEEE Trans. ASSP} 26(1), 1978.
-    \item A. Bagnall et al. The great time series classification bake off. \emph{Data Mining and Knowledge Discovery} 31, 2017.
-    \item Apple. \texttt{<sys/resource.h>}, \texttt{<libproc.h>}: \texttt{proc\_pid\_rusage}, \texttt{rusage\_info\_v6}. macOS SDK.
   \end{itemize}
-\end{frame}
-
-\appendix
-
-\begin{frame}{Резервен слайд: останалите модели}
-  \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{Гаусов наивен Бейс}
-        \small
-        \[
-          \hat{y} = \arg\max_{k}\; \log P(k) + \sum_{j=1}^{d} \log \mathcal{N}\!\left(x_j;\, \mu_{kj}, \sigma_{kj}^2\right)
-        \]
-      \end{block}
-      \begin{block}{kNN}
-        \small
-        \[
-          \hat{y} = \arg\max_{k} \sum_{\mathbf{x}' \in N_k(\mathbf{x})} \frac{[y' = k]}{d(\mathbf{x},\mathbf{x}') + \varepsilon}
-        \]
-        $d$: евклидово разстояние върху признаци или DTW върху суровите редове
-      \end{block}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{block}{DTW}
-        \small
-        \[
-          \begin{aligned}D(i,j) = c(a_i,b_j) + \min\{&D(i{-}1,j),\, D(i,j{-}1),\\ &D(i{-}1,j{-}1)\}\end{aligned}
-        \]
-        Ограничение с прозорец на Sakoe--Chiba за $O(S \cdot w)$
-      \end{block}
-      \begin{block}{MLP}
-        \small
-        $\mathbf{x} \to$ ReLU($W_1\mathbf{x}+\mathbf{b}_1$) $\to$ softmax($W_2\mathbf{h}+\mathbf{b}_2$)\\
-        Backprop + Adam, early stopping по валидационен фолд
-      \end{block}
-    \end{column}
-  \end{columns}
 \end{frame}
 
 \end{document}
